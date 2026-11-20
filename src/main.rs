@@ -153,9 +153,8 @@ fn strip_dead_functions(
         match s {
             Stmt::Function { name, .. }
                 if name.lexeme != "main"
-                    && !symbol_table.functions[&name.lexeme]
-                        .attributes
-                        .contains(&"export".into()) => {}
+                    && !symbol_table.has_attribute(&name.lexeme, "export")
+                    && !symbol_table.has_attribute(&name.lexeme, "asm") => {}
             _ => {
                 keep[i] = true;
                 queue.push(i);

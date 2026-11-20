@@ -10,7 +10,7 @@ func main[] : i64
 
     name := "sahur"
 
-    req := _stackalloc(40)
+    req := new [40]
     mem.zero(req, 40)
     mem.copy_n(name as ptr, req, math.min(name->len+1, 16))
     mem.write16(req@[16], IFF_NO_PI | IFF_TUN)
@@ -24,15 +24,15 @@ func main[] : i64
     ret = os.ioctl(fd, TUNSETPERSIST, 0 as ptr)
     if ret < 0 io.panic("ioctl(TUNSETPERSIST) failed")
 
-    res := os.run_shell_command("ip addr add 10.0.50.1/24 dev "->concat(created_iface_name))
-    if !res->ok() io.panic("failed to add iface")
+    if os.run_shell_command("ip addr add 10.0.50.1/24 dev "->concat(created_iface_name)) != 0
+        io.panic("failed to add iface")
 
-    res = os.run_shell_command("ip link set dev "->concat(created_iface_name)->concat(" up"))
-    if !res->ok() io.panic("failed to link iface")
+    if os.run_shell_command("ip link set dev "->concat(created_iface_name)->concat(" up")) != 0
+        io.panic("failed to link iface")
 
     io.printf("%s is up.\n", created_iface_name)
 
-    f := _stackalloc(FRAME_SIZE)
+    f := new [FRAME_SIZE]
     while true
         n := io.read(fd, f, FRAME_SIZE)
         if n == -EAGAIN

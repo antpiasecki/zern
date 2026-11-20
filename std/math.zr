@@ -52,7 +52,7 @@ func i64.to_str_buf[n: i64, buf: cstr] : i64
         return 1
 
     neg := n < 0
-    tmp := _stackalloc(21)
+    tmp := new [21]
     end := 20
     tmp[end] = 0
     end -= 1
@@ -84,7 +84,7 @@ func i64.to_hex_str_buf[n: i64, buf: cstr] : i64
         return 2
 
     mask := (1 << 60) - 1
-    tmp := _stackalloc(17)
+    tmp := new [17]
     len := 0
 
     for i in 0..16
@@ -110,12 +110,12 @@ func i64.to_hex_str_buf[n: i64, buf: cstr] : i64
     return len
 
 func i64.to_str[n: i64] : ^str
-    out := _stackalloc(21) as cstr
+    out := new [21] as cstr
     n->to_str_buf(out)
     return str.from_cstr(out)
 
 func i64.to_hex_str[n: i64] : ^str
-    out := _stackalloc(18) as cstr
+    out := new [18] as cstr
     n->to_hex_str_buf(out)
     return str.from_cstr(out)
 

@@ -2,9 +2,7 @@ include "containers.zr"
 
 func main[] : i64
     if os.file_exists("Cargo.toml")
-        status := os.run_shell_command("cargo build --release")
-        defer (status as ptr)->free()
-        if !status->ok()
+        if os.run_shell_command("cargo build --release") != 0
             io.panic("failed to build compiler")
 
     tr := new TestRunner
@@ -53,10 +51,9 @@ func TestRunner.run_test[tr: ^TestRunner, x: ^str] : void
         build_cmd = build_cmd->concat(" ")->concat(custom_build_flags)
 
     build_start_time := os.monotonic_time_ns()
-    status := os.run_shell_command(build_cmd)
-    if !status->ok()
+    if os.run_shell_command(build_cmd) != 0
+        io.println("BUILD FAILED")
         os.exit(1)
-    (status as ptr)->free()
     build_end_time := os.monotonic_time_ns()
 
     t := io.format_time(build_end_time - build_start_time)
@@ -75,11 +72,9 @@ func TestRunner.run_test[tr: ^TestRunner, x: ^str] : void
         run_cmd = run_cmd->concat(" ")->concat(custom_run_args)
 
     run_start_time := os.monotonic_time_ns()
-    status = os.run_shell_command(run_cmd)
-    if !status->ok()
+    if os.run_shell_command(run_cmd) != 0
         io.println("TEST FAILED")
         os.exit(1)
-    (status as ptr)->free()
     run_end_time := os.monotonic_time_ns()
 
     t = io.format_time(run_end_time - run_start_time)

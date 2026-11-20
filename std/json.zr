@@ -60,7 +60,7 @@ func json.Value.dump[v: ^json.Value] : ^str
                 s->append_char(c)
         s->append_char('"')
     else if v->type == json.NUMBER
-        tmp := _stackalloc(64)
+        tmp := new [64]
         len := (v->value as f64)->to_str_buf(tmp as cstr)
         s->append_n(tmp, len)
     else if v->type == json.NULL

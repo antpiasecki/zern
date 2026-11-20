@@ -3,7 +3,7 @@ include "containers.zr"
 const SIZE = 60
 
 func main[] : i64
-    state := _stackalloc(SIZE)
+    state := new [SIZE]
     mem.zero(state, SIZE)
     state[SIZE-1] = 1
 

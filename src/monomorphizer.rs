@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    parser::{Expr, ExprKind, NEXT_EXPR_ID, Param, Params, Stmt},
+    parser::{Expr, ExprKind, NEXT_EXPR_ID, NewTarget, Param, Params, Stmt},
     symbol_table::SymbolTable,
     tokenizer::{Token, ZernError, error},
     typechecker::strip_caret,
@@ -77,7 +77,6 @@ impl<'a> Monomorphizer<'a> {
                 let Stmt::Function {
                     name,
                     params,
-                    is_asm: _,
                     return_types,
                     type_vars,
                     body,
@@ -118,7 +117,6 @@ impl<'a> Monomorphizer<'a> {
                 new_fns.push(Stmt::Function {
                     name: mangled_name_token,
                     params: substituted_params,
-                    is_asm: false,
                     return_types: substituted_return_types,
                     type_vars: vec![],
                     body: substituted_body,
@@ -368,8 +366,13 @@ impl<'a> Monomorphizer<'a> {
             ExprKind::AddrOf { expr } => ExprKind::AddrOf {
                 expr: Box::new(self.substitute_expr(expr, bindings)),
             },
-            ExprKind::New { struct_name, use_heap } => ExprKind::New {
-                struct_name: self.substitute_type_token(struct_name, bindings),
+            ExprKind::New { target, use_heap } => ExprKind::New {
+                target: match target {
+                    NewTarget::Struct(struct_name) => {
+                        NewTarget::Struct(self.substitute_type_token(struct_name, bindings))
+                    }
+                    NewTarget::Bytes(expr) => NewTarget::Bytes(Box::new(self.substitute_expr(expr, bindings))),
+                },
                 use_heap: *use_heap,
             },
             ExprKind::MemberAccess { left, field } => ExprKind::MemberAccess {

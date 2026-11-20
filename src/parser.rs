@@ -87,7 +87,6 @@ pub enum Stmt {
     Function {
         name: Token,
         params: Params,
-        is_asm: bool,
         return_types: Vec<Token>,
         type_vars: Vec<Token>,
         body: Box<Stmt>,
@@ -135,6 +134,12 @@ impl Expr {
 }
 
 #[derive(Debug, Clone, SerJson)]
+pub enum NewTarget {
+    Struct(Token),
+    Bytes(Box<Expr>),
+}
+
+#[derive(Debug, Clone, SerJson)]
 pub enum ExprKind {
     Binary {
         left: Box<Expr>,
@@ -168,7 +173,7 @@ pub enum ExprKind {
         expr: Box<Expr>,
     },
     New {
-        struct_name: Token,
+        target: NewTarget,
         use_heap: bool,
     },
     MemberAccess {
@@ -219,9 +224,6 @@ impl Parser {
         if !self.is_inside_function {
             if self.match_token(&[TokenType::KeywordFunc]) {
                 return self.func_declaration();
-            }
-            if self.match_token(&[TokenType::KeywordAsm]) {
-                return self.asm_func_declaration();
             }
             if self.match_token(&[TokenType::KeywordConst]) {
                 return self.const_declaration();
@@ -307,67 +309,10 @@ impl Parser {
         Ok(Stmt::Function {
             name,
             params,
-            is_asm: false,
             return_types,
             type_vars,
             body,
             attributes,
-        })
-    }
-
-    fn asm_func_declaration(&mut self) -> Result<Stmt, ZernError> {
-        let name = self.consume(TokenType::Identifier, "expected function name")?;
-        self.consume(TokenType::LeftBracket, "expected '[' after function name")?;
-
-        let mut is_variadic = false;
-        let mut params = Vec::with_capacity(8);
-        if !self.check(&TokenType::RightBracket) {
-            if self.match_token(&[TokenType::DoubleDot]) {
-                is_variadic = true;
-            } else {
-                loop {
-                    let var_name = self.consume(TokenType::Identifier, "expected parameter name")?;
-                    self.consume(TokenType::Colon, "expected ':' after parameter name")?;
-
-                    let var_type = self.parse_type_name()?;
-
-                    params.push(Param { var_type, var_name });
-                    if !self.match_token(&[TokenType::Comma]) {
-                        break;
-                    }
-                }
-            }
-        }
-
-        self.consume(TokenType::RightBracket, "expected ']' after arguments")?;
-        self.consume(TokenType::Colon, "expected ':' after '['")?;
-
-        let mut return_types = vec![];
-        loop {
-            return_types.push(self.parse_type_name()?);
-            if !self.match_token(&[TokenType::Comma]) {
-                break;
-            }
-        }
-
-        let params = if is_variadic {
-            Params::Variadic
-        } else {
-            Params::Normal(params)
-        };
-
-        self.consume(TokenType::Indent, "expected an indent after asm function declaration")?;
-        let body = self.consume(TokenType::StringLiteral, "expected string literal in asm function body")?;
-        self.consume(TokenType::Dedent, "expected a dedent after asm function body")?;
-
-        Ok(Stmt::Function {
-            name,
-            params,
-            is_asm: true,
-            return_types,
-            type_vars: vec![],
-            body: Box::new(Stmt::Expression(Expr::new(ExprKind::Literal(body.clone()), &body.loc))),
-            attributes: vec![],
         })
     }
 
@@ -945,8 +890,14 @@ impl Parser {
             Ok(Expr::new(ExprKind::ArrayLiteral(xs), &self.previous().loc))
         } else if self.match_token(&[TokenType::KeywordNew]) {
             let use_heap = self.match_token(&[TokenType::Star]);
-            let struct_name = self.parse_type_name()?;
-            Ok(Expr::new(ExprKind::New { struct_name, use_heap }, &self.previous().loc))
+            let target = if self.match_token(&[TokenType::LeftBracket]) {
+                let expr = self.expression()?;
+                self.consume(TokenType::RightBracket, "expected ']' after expr")?;
+                NewTarget::Bytes(Box::new(expr))
+            } else {
+                NewTarget::Struct(self.parse_type_name()?)
+            };
+            Ok(Expr::new(ExprKind::New { target, use_heap }, &self.previous().loc))
         } else if self.match_token(&[TokenType::Identifier]) {
             Ok(Expr::new(
                 ExprKind::Variable(self.previous().clone()),

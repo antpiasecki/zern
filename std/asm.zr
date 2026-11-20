@@ -1,13 +1,13 @@
-asm asm.int3[] : void
+func asm.int3[] : void @asm
     "int3"
 
-asm asm.read64[p: ptr] : i64
+func asm.read64[p: ptr] : i64 @asm
     "mov rax, [rdi]"
 
-asm asm.write64[p: ptr, value: i64] : void
+func asm.write64[p: ptr, value: i64] : void @asm
     "mov [rdi], rsi"
 
-asm asm.lock[lock: ptr] : void
+func asm.lock[lock: ptr] : void @asm
     "
 .Llock_start:
     mov eax, 1
@@ -19,20 +19,13 @@ asm asm.lock[lock: ptr] : void
 .Llock_done:
     "
 
-asm asm.rep_copy[dst: ptr, src: ptr, len: i64] : void
+func asm.rep_copy[dst: ptr, src: ptr, len: i64] : void @asm
     "
     mov rcx, rdx
     rep movsb
     "
 
-asm asm.rep_zero[dst: ptr, len: i64] : void
-    "
-    mov rcx, rsi
-    xor eax, eax
-    rep stosb
-    "
-
-asm asm.syscall[..] : i64
+func asm.syscall[..] : i64 @asm
     "
     mov rax, rdi
     mov rdi, rsi
@@ -44,7 +37,7 @@ asm asm.syscall[..] : i64
     syscall
     "
 
-asm asm.var_arg[index: i64] : opaque
+func asm.var_arg[index: i64] : opaque @asm
     "
     mov rax, rdi
     cmp rax, 6
@@ -62,7 +55,7 @@ asm asm.var_arg[index: i64] : opaque
 .Lvar_arg_done:
     "
 
-asm asm.spawn_thread[fn: ptr, arg: opaque, stack: ptr, map_addr: ptr, map_len: i64] : i64
+func asm.spawn_thread[fn: ptr, arg: opaque, stack: ptr, map_addr: ptr, map_len: i64] : i64 @asm
     "
     and rdx, -16
     sub rdx, 32
@@ -96,4 +89,60 @@ asm asm.spawn_thread[fn: ptr, arg: opaque, stack: ptr, map_addr: ptr, map_len: i
     mov eax, 60
     // exit thread
     syscall
+    "
+
+func asm.mem_zero_opt[p: ptr, len: i64] : void @asm
+    "
+    test rsi, rsi
+    jle .done
+    cmp rsi, 8
+    jae .len_ge_8
+    xor eax, eax
+    jmp .byte_loop
+.len_ge_8:
+    movabs rcx, 0x7fffffffffffffe0
+    cmp rsi, 32
+    jae .vec_setup
+    xor eax, eax
+    jmp .qword_setup
+.vec_setup:
+    cmp rsi, 2048
+    jb .vec_loop_init
+    mov rcx, rsi
+    xor eax, eax
+    rep stosb
+    jmp .done
+.vec_loop_init:
+    mov rax, rsi
+    and rax, rcx
+    xor edx, edx
+    xorps xmm0, xmm0
+.vec_loop:
+    movups XMMWORD PTR [rdi + rdx], xmm0
+    movups XMMWORD PTR [rdi + rdx + 16], xmm0
+    add rdx, 32
+    cmp rax, rdx
+    jne .vec_loop
+    cmp rsi, rax
+    je .done
+    test sil, 24
+    je .byte_loop
+.qword_setup:
+    mov rdx, rax
+    add rcx, 24
+    mov rax, rcx
+    and rax, rsi
+.qword_loop:
+    mov QWORD PTR [rdi + rdx], 0
+    add rdx, 8
+    cmp rax, rdx
+    jne .qword_loop
+    jmp .tail_check
+.byte_loop:
+    mov BYTE PTR [rdi + rax], 0
+    inc rax
+.tail_check:
+    cmp rsi, rax
+    jne .byte_loop
+.done:
     "

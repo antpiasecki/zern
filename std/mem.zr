@@ -280,20 +280,8 @@ func mem.alloc_zeroed[len: i64] : ptr
 func mem.align[x: i64] : i64
     return (x + 7) & -8
 
-func mem.zero[x: ptr, len: i64] : void
-    if len <= 0
-        return
-    if len >= 32
-        asm.rep_zero(x, len)
-        return
-
-    i := 0
-    while i + 8 <= len
-        asm.write64(x@[i], 0)
-        i += 8
-    while i < len
-        x[i] = 0 as u8
-        i += 1
+func mem.zero[x: ptr, len: i64] : void @asm
+    "jmp asm.mem_zero_opt"
 
 func ptr.find[x: ptr, needle: u8, max_offset: i64] : i64
     for i in 0..max_offset
@@ -391,8 +379,8 @@ func mem.write32be[x: ptr, d: i64] : void
     x[2] = (d >> 8) as u8
     x[3] = d as u8
 
-func mem.write64[x: ptr, d: i64] : void
-    asm.write64(x, d)
+func mem.write64[x: ptr, d: i64] : void @asm
+    "jmp asm.write64"
 
 func mem.write64be[x: ptr, d: i64] : void
     mem.write32be(x, d >> 32)

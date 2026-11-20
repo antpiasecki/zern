@@ -73,29 +73,29 @@ func io.print_bool[x: bool] : void
         io.print("false")
 
 func io.print_i64[x: i64] : void
-    s := _stackalloc(21) as cstr
+    s := new [21] as cstr
     x->to_str_buf(s)
     io.print_n(s as ptr, s->len())
 
 func io.print_i64_hex[x: i64] : void
-    s := _stackalloc(17) as cstr
+    s := new [17] as cstr
     x->to_hex_str_buf(s)
     io.print_n(s as ptr, s->len())
 
 func io.println_i64[x: i64] : void
-    s := _stackalloc(21) as cstr
+    s := new [21] as cstr
     x->to_str_buf(s)
     io.print_n(s as ptr, s->len())
     io.print_char('\n')
 
 func io.print_f64[x: f64] : void
-    s := _stackalloc(64) as cstr
+    s := new [64] as cstr
     x->to_str_buf(s)
     io.print_n(s as ptr, s->len())
     io.print_char('\n')
 
 func io.println_f64[x: f64] : void
-    s := _stackalloc(64) as cstr
+    s := new [64] as cstr
     x->to_str_buf(s)
     io.print_n(s as ptr, s->len())
     io.print_char('\n')
@@ -177,7 +177,7 @@ func io.open_for_reading[path: ^str] : i64, err
     return io.open_with_flags_and_mode(path, O_RDONLY, 0)
 
 func io.open_with_flags_and_mode[path: ^str, flags: i64, mode: i64] : i64, err
-    path_c := _stackalloc(PATH_MAX+1) as cstr
+    path_c := new [PATH_MAX+1] as cstr
     path->to_cstr(path_c, PATH_MAX+1)
     fd := asm.syscall(SYS_openat, AT_FDCWD, path_c, flags, mode)
     if fd < 0

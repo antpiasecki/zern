@@ -35,14 +35,7 @@ pub struct SymbolTable {
 impl SymbolTable {
     pub fn new() -> SymbolTable {
         SymbolTable {
-            functions: HashMap::from([(
-                "_stackalloc".into(),
-                FnType {
-                    return_type: "ptr".into(),
-                    params: FnParams::Normal(vec!["i64".into()]),
-                    attributes: vec![],
-                },
-            )]),
+            functions: HashMap::new(),
             generic_functions: HashMap::new(),
             generic_structs: HashMap::new(),
             constants: HashMap::new(),
@@ -74,7 +67,6 @@ impl SymbolTable {
             Stmt::Function {
                 name,
                 params,
-                is_asm: _,
                 return_types,
                 type_vars,
                 body,
@@ -115,7 +107,6 @@ impl SymbolTable {
                         Stmt::Function {
                             name: name.clone(),
                             params: params.clone(),
-                            is_asm: false,
                             return_types: return_types.clone(),
                             type_vars: type_vars.clone(),
                             body: body.clone(),

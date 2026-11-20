@@ -2,7 +2,7 @@ use std::{collections::HashMap, fmt::Write};
 
 use crate::{
     Args, CompileMode, monomorphizer,
-    parser::{Expr, ExprKind, Params, Stmt},
+    parser::{Expr, ExprKind, NewTarget, Params, Stmt},
     symbol_table::{SymbolTable, return_types_tokens_to_type_str},
     tokenizer::{Token, TokenType, ZernError, error},
     typechecker::strip_caret,
@@ -314,7 +314,6 @@ _start:
             Stmt::Function {
                 name,
                 params,
-                is_asm,
                 return_types,
                 type_vars,
                 body,
@@ -327,8 +326,11 @@ _start:
                 let name = &name.lexeme;
                 let mangled = mangle(name);
 
-                if *is_asm {
-                    let Stmt::Expression(Expr { id: _, kind, loc: _ }) = *body.clone() else {
+                if self.symbol_table.has_attribute(name, "asm") {
+                    let Stmt::Block(stmts) = *body.clone() else {
+                        unreachable!();
+                    };
+                    let Stmt::Expression(Expr { id: _, kind, loc: _ }) = stmts[0].clone() else {
                         unreachable!();
                     };
                     let ExprKind::Literal(s) = kind else {
@@ -812,17 +814,6 @@ _start:
                 args,
                 type_args,
             } => {
-                if let ExprKind::Variable(callee_name) = &callee.kind
-                    && callee_name.lexeme == "_stackalloc"
-                {
-                    self.compile_expr(env, &args[0])?;
-                    emit!(&mut self.output, "    add rax, 15");
-                    emit!(&mut self.output, "    and rax, -16");
-                    emit!(&mut self.output, "    sub rsp, rax");
-                    emit!(&mut self.output, "    mov rax, rsp");
-                    return Ok(());
-                }
-
                 if self.args.mode == CompileMode::MinGW {
                     if args.len() % 2 == 1 {
                         emit!(&mut self.output, "    sub rsp, 8");
@@ -869,14 +860,19 @@ _start:
                 }
             }
             ExprKind::ArrayLiteral(exprs) => {
+                if self.args.mode == CompileMode::MinGW {
+                    todo!()
+                }
                 let n = exprs.len();
-                self.emit_heap_alloc(24);
+                emit!(&mut self.output, "    mov rdi, 24");
+                emit!(&mut self.output, "    call mem.alloc");
                 emit!(&mut self.output, "    push rax");
 
                 if n == 0 {
                     emit!(&mut self.output, "    xor ecx, ecx");
                 } else {
-                    self.emit_heap_alloc(n * 8);
+                    emit!(&mut self.output, "    mov rdi, {}", n * 8);
+                    emit!(&mut self.output, "    call mem.alloc");
                     emit!(&mut self.output, "    push rax");
                     for (i, expr) in exprs.iter().enumerate() {
                         self.compile_expr(env, expr)?;
@@ -938,21 +934,38 @@ _start:
                     return error!(&expr.loc, "can only take address of variables and functions");
                 }
             },
-            ExprKind::New { struct_name, use_heap } => {
-                let struct_fields = &self.symbol_table.structs[&struct_name.lexeme];
-                let memory_size = struct_fields.len() * 8;
+            ExprKind::New { target, use_heap } => {
+                if self.args.mode == CompileMode::MinGW {
+                    todo!()
+                }
 
+                match target {
+                    NewTarget::Struct(struct_name) => {
+                        let struct_fields = &self.symbol_table.structs[&struct_name.lexeme];
+                        emit!(&mut self.output, "    mov rax, {}", struct_fields.len() * 8);
+                    }
+                    NewTarget::Bytes(expr) => {
+                        self.compile_expr(env, expr)?;
+                    }
+                };
+
+                emit!(&mut self.output, "    mov rsi, rax");
                 if *use_heap {
-                    self.emit_heap_alloc(memory_size);
+                    emit!(&mut self.output, "    push rsi");
+                    emit!(&mut self.output, "    sub rsp, 8");
+                    emit!(&mut self.output, "    mov rdi, rax");
+                    emit!(&mut self.output, "    call mem.alloc");
+                    emit!(&mut self.output, "    add rsp, 8");
+                    emit!(&mut self.output, "    pop rsi");
                 } else {
-                    let aligned_size = (memory_size + 15) & !15;
-                    emit!(&mut self.output, "    sub rsp, {}", aligned_size);
+                    emit!(&mut self.output, "    add rax, 15");
+                    emit!(&mut self.output, "    and rax, -16");
+                    emit!(&mut self.output, "    sub rsp, rax");
                     emit!(&mut self.output, "    mov rax, rsp");
                 }
                 emit!(&mut self.output, "    push rax");
                 emit!(&mut self.output, "    sub rsp, 8");
                 emit!(&mut self.output, "    mov rdi, rax");
-                emit!(&mut self.output, "    mov rsi, {}", memory_size);
                 emit!(&mut self.output, "    call mem.zero");
                 emit!(&mut self.output, "    add rsp, 8");
                 emit!(&mut self.output, "    pop rax");
@@ -1218,18 +1231,6 @@ _start:
         emit!(&mut self.output, "    pop rbx");
         emit!(&mut self.output, "    pop rbp");
         emit!(&mut self.output, "    ret");
-    }
-
-    fn emit_heap_alloc(&mut self, size: usize) {
-        let reg = self.registers()[0];
-        emit!(&mut self.output, "    mov {}, {}", reg, size);
-        if self.args.mode == CompileMode::MinGW {
-            emit!(&mut self.output, "    sub rsp, 32");
-        }
-        emit!(&mut self.output, "    call mem.alloc");
-        if self.args.mode == CompileMode::MinGW {
-            emit!(&mut self.output, "    add rsp, 32");
-        }
     }
 
     fn registers(&self) -> &'static [&'static str] {

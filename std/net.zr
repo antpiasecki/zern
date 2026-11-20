@@ -19,7 +19,7 @@ func net.listen[host: ^str, port: i64] : i64, err
         io.close(s)
         return 0, error("net.listen: setsockopt() failed")
 
-    sa := _stackalloc(16)
+    sa := new [16]
     net._build_sa(sa, packed_host, port)
 
     if asm.syscall(SYS_bind, s, sa, 16) < 0
@@ -39,7 +39,7 @@ func net.connect[host: ^str, port: i64] : i64, err
     if s < 0
         return 0, error("net.connect: socket() failed")
 
-    sa := _stackalloc(16)
+    sa := new [16]
     net._build_sa(sa, packed_host, port)
 
     if asm.syscall(SYS_connect, s, sa, 16) < 0
@@ -158,11 +158,10 @@ func net.resolve[domain: ^str] : i64, err
     if net._dns_server as ptr != 0
         dns_server = net._dns_server
     else
-        res := os.run_shell_command_with_output("grep -E '^nameserver' /etc/resolv.conf | head -n 1 | cut -d' ' -f2 | tr -d '\n'")
-        defer (res as ptr)->free()
-        defer res->stdout->free()
-        if res->ok() && res->stdout->len > 6
-            net._dns_server = res->stdout->make_copy()
+        status, stdout := os.run_shell_command_with_output("grep -E '^nameserver' /etc/resolv.conf | head -n 1 | cut -d' ' -f2 | tr -d '\n'")
+        defer stdout->free()
+        if status == 0 && stdout->len > 6
+            net._dns_server = stdout->make_copy()
             dns_server = net._dns_server
 
     s := try net.UDPSocket.new_client(dns_server, 53)
@@ -171,7 +170,7 @@ func net.resolve[domain: ^str] : i64, err
 
     data := 0 as ^str
     attempt := 0
-    sa := _stackalloc(16)
+    sa := new [16]
     while attempt < 5
         s->send(s->addr, query)
         d, err := s->receive(sa, 1024)

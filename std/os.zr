@@ -81,33 +81,22 @@ func os.urandom_i64[] : i64
     return n
 
 func os.uuid4[] : ^str
-    b := _stackalloc(16)
+    b := new [16]
     os.urandom_buf(b, 16)
     b[6] = (b[6] & 0x0f) | 0x40
     b[8] = (b[8] & 0x3f) | 0x80
     return "%x-%x-%x-%x-%x%x"->format(mem.read32be(b@[0]), mem.read16be(b@[4]), mem.read16be(b@[6]), mem.read16be(b@[8]), mem.read16be(b@[10]), mem.read32be(b@[12]))
 
-// TODO
-struct os.CmdResult
-    success: bool
-    exit_code: i64
-    max_rss: i64
-    stdout: ^str
+func os.run_shell_command[command: ^str] : i64
+    status, _ := os._run_shell_command(command, false)
+    return status
 
-func os.CmdResult.ok[r: ^os.CmdResult] : bool
-    return r->success && r->exit_code == 0
-
-func os.run_shell_command[command: ^str] : ^os.CmdResult
-    return os._run_shell_command(command, false)
-
-func os.run_shell_command_with_output[command: ^str] : ^os.CmdResult
+func os.run_shell_command_with_output[command: ^str] : i64, ^str
     return os._run_shell_command(command, true)
 
-func os._run_shell_command[command: ^str, capture_stdout: bool] : ^os.CmdResult
-    res := new* os.CmdResult
-    res->success = false
-
-    pipe := _stackalloc(8)
+func os._run_shell_command[command: ^str, capture_stdout: bool] : i64, ^str
+    stdout_str := 0 as ^str
+    pipe := new [8]
     if capture_stdout
         if asm.syscall(SYS_pipe, pipe) == -1
             io.panic("os._run_shell_command: failed to pipe")
@@ -117,7 +106,7 @@ func os._run_shell_command[command: ^str, capture_stdout: bool] : ^os.CmdResult
         if capture_stdout
             io.close(mem.read32(pipe@[0]))
             io.close(mem.read32(pipe@[4]))
-        return res
+        return -1, stdout_str
 
     if pid == 0
         if capture_stdout
@@ -127,7 +116,7 @@ func os._run_shell_command[command: ^str, capture_stdout: bool] : ^os.CmdResult
                 io.panic("os._run_shell_command: failed to dup2")
             io.close(mem.read32(pipe@[4]))
 
-        command_c := _stackalloc(10000) as cstr
+        command_c := new [10000] as cstr
         command->to_cstr(command_c, 10000)
 
         argv := [c"sh", c"-c", command_c, 0] // gets freed after child process exits
@@ -137,51 +126,45 @@ func os._run_shell_command[command: ^str, capture_stdout: bool] : ^os.CmdResult
         if capture_stdout
             io.close(mem.read32(pipe@[4]))
             stdout := new str.Builder
-            chunk := _stackalloc(4096)
+            chunk := new [4096]
             while true
                 n := io.read(mem.read32(pipe@[0]), chunk, 4096)
                 if n <= 0
                     break
                 stdout->append_n(chunk, n)
             io.close(mem.read32(pipe@[0]))
-            res->stdout = stdout->build_str_and_free_inner()
+            stdout_str = stdout->build_str_and_free_inner()
 
         status := 0
-        rusage := _stackalloc(192)
-        wp := asm.syscall(SYS_wait4, pid, ^status, 0, rusage)
-        if wp < 0 return res
+        wp := asm.syscall(SYS_wait4, pid, ^status, 0, 0)
+        if wp < 0 return -1, stdout_str
         status = status & 0xffffffff
 
-        res->success = true
-        res->max_rss = mem.read64(rusage@[32])
-
         if (status & 0x7f) == 0
-            res->exit_code = (status >> 8) as u8 as i64
+            return (status >> 8) as u8 as i64, stdout_str
         else
-            res->exit_code = -(status & 0x7f)
-
-        return res
+            return -(status & 0x7f), stdout_str
 
 func os.file_exists[path: ^str] : bool
-    path_c := _stackalloc(PATH_MAX+1) as cstr
+    path_c := new [PATH_MAX+1] as cstr
     path->to_cstr(path_c, PATH_MAX+1)
     return asm.syscall(SYS_faccessat, AT_FDCWD, path_c, F_OK, 0) == 0
 
 func os.get_file_size[path: ^str] : i64, err
-    path_c := _stackalloc(PATH_MAX+1) as cstr
+    path_c := new [PATH_MAX+1] as cstr
     path->to_cstr(path_c, PATH_MAX+1)
 
-    st := _stackalloc(256) // it has 21 mixed-size fields so ptr for now
+    st := new [256] // it has 21 mixed-size fields so ptr for now
     rc := asm.syscall(SYS_newfstatat, AT_FDCWD, path_c, st, 0)
     if rc != 0 return 0, error("os.get_file_size: fstat failed")
 
     return mem.read64(st@[48]), ok()
 
 func os.is_a_directory[path: ^str] : bool
-    path_c := _stackalloc(PATH_MAX+1) as cstr
+    path_c := new [PATH_MAX+1] as cstr
     path->to_cstr(path_c, PATH_MAX+1)
 
-    st := _stackalloc(256) // it has 21 mixed-size fields so ptr for now
+    st := new [256] // it has 21 mixed-size fields so ptr for now
 
     rc := asm.syscall(SYS_newfstatat, AT_FDCWD, path_c, st, 0)
     if rc != 0 return false
@@ -196,7 +179,7 @@ func os.list_directory[path: ^str] : ^Array<^str>, err
     defer io.close(fd)
 
     files := [] as ^Array<^str>
-    buf := _stackalloc(1024)
+    buf := new [1024]
     while true
         n := asm.syscall(SYS_getdents64, fd, buf, 1024)
         if n < 0

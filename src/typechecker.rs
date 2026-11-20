@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     monomorphizer,
-    parser::{Expr, ExprKind, Params, ScopeCall, Stmt, recursion_guard},
+    parser::{Expr, ExprKind, NewTarget, Params, ScopeCall, Stmt, recursion_guard},
     symbol_table::{FnParams, SymbolTable, return_types_tokens_to_type_str},
     tokenizer::{Loc, TokenType, ZernError, error},
 };
@@ -258,7 +258,6 @@ impl<'a> TypeChecker<'a> {
             Stmt::Function {
                 name,
                 params,
-                is_asm: _,
                 return_types,
                 type_vars: _,
                 body,
@@ -561,19 +560,24 @@ impl<'a> TypeChecker<'a> {
                     error!(&expr.loc, "can only take address of variables and functions")
                 }
             },
-            ExprKind::New {
-                struct_name,
-                use_heap: _,
-            } => {
-                if !self.symbol_table.structs.contains_key(&struct_name.lexeme) {
-                    return error!(
-                        &struct_name.loc,
-                        format!("unknown struct name: {}", &struct_name.lexeme)
-                    );
-                }
+            ExprKind::New { target, use_heap: _ } => {
                 env.used_functions.insert("mem.alloc".into());
                 env.used_functions.insert("mem.zero".into());
-                Ok(format!("^{}", struct_name.lexeme.clone()))
+                match target {
+                    NewTarget::Struct(struct_name) => {
+                        if !self.symbol_table.structs.contains_key(&struct_name.lexeme) {
+                            return error!(
+                                &struct_name.loc,
+                                format!("unknown struct name: {}", &struct_name.lexeme)
+                            );
+                        }
+                        Ok(format!("^{}", struct_name.lexeme.clone()))
+                    }
+                    NewTarget::Bytes(expr) => {
+                        self.typecheck_expr(env, expr)?;
+                        Ok("ptr".into())
+                    }
+                }
             }
             ExprKind::MemberAccess { left, field } => {
                 let left_type = self.typecheck_expr(env, left)?;
