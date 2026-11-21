@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     monomorphizer,
-    parser::{Expr, ExprKind, NewTarget, Params, ScopeCall, Stmt, recursion_guard},
-    symbol_table::{FnParams, SymbolTable, return_types_tokens_to_type_str},
+    parser::{Expr, ExprKind, NewTarget, ScopeCall, Stmt, recursion_guard},
+    symbol_table::{SymbolTable, return_types_tokens_to_type_str},
     tokenizer::{Loc, TokenType, ZernError, error},
 };
 
@@ -272,24 +272,18 @@ impl<'a> TypeChecker<'a> {
                     if return_type != "i64" {
                         return error!(&name.loc, "main function must return i64");
                     }
-
-                    match params {
-                        Params::Normal(params) => {
-                            if !params.is_empty() && params.len() != 2 {
-                                return error!(&name.loc, "main function must accept 0 or 2 parameters");
-                            }
-
-                            if params.len() == 2 {
-                                if params[0].var_type.lexeme != "i64" {
-                                    return error!(&name.loc, "first parameter of the main function must be an i64");
-                                }
-                                if params[1].var_type.lexeme != "ptr" {
-                                    return error!(&name.loc, "second parameter of the main function must be a ptr");
-                                }
-                            }
+                    if self.symbol_table.has_attribute(&name.lexeme, "variadic") {
+                        return error!(&name.loc, "main function cannot be variadic");
+                    }
+                    if !params.is_empty() && params.len() != 2 {
+                        return error!(&name.loc, "main function must accept 0 or 2 parameters");
+                    }
+                    if params.len() == 2 {
+                        if params[0].var_type.lexeme != "i64" {
+                            return error!(&name.loc, "first parameter of the main function must be an i64");
                         }
-                        Params::Variadic => {
-                            return error!(&name.loc, "main function cannot be variadic");
+                        if params[1].var_type.lexeme != "ptr" {
+                            return error!(&name.loc, "second parameter of the main function must be a ptr");
                         }
                     }
                 }
@@ -302,19 +296,14 @@ impl<'a> TypeChecker<'a> {
 
                 env.push_scope();
 
-                match params {
-                    Params::Normal(params) => {
-                        for param in params {
-                            if !self.is_valid_type_name(&param.var_type.lexeme) {
-                                return error!(
-                                    &param.var_name.loc,
-                                    "unrecognized type: ".to_owned() + &param.var_type.lexeme
-                                );
-                            }
-                            env.define_var(param.var_name.lexeme.clone(), param.var_type.lexeme.clone());
-                        }
+                for param in params {
+                    if !self.is_valid_type_name(&param.var_type.lexeme) {
+                        return error!(
+                            &param.var_name.loc,
+                            "unrecognized type: ".to_owned() + &param.var_type.lexeme
+                        );
                     }
-                    Params::Variadic => {}
+                    env.define_var(param.var_name.lexeme.clone(), param.var_type.lexeme.clone());
                 }
 
                 self.typecheck_stmt(env, body)?;
@@ -451,28 +440,25 @@ impl<'a> TypeChecker<'a> {
                     env.used_functions.insert(callee_name.clone());
                     if let Some(fn_type) = self.symbol_table.functions.get(&callee_name) {
                         // its a function (defined/builtin/extern)
-                        match &fn_type.params {
-                            FnParams::Normal(params) => {
-                                if params.len() != args.len() {
+                        if !self.symbol_table.has_attribute(&callee_name, "variadic") {
+                            if fn_type.params.len() != args.len() {
+                                return error!(
+                                    &expr.loc,
+                                    format!("expected {} arguments, got {}", fn_type.params.len(), args.len())
+                                );
+                            }
+                            for (i, arg) in args.iter().enumerate() {
+                                expect_type!(self.typecheck_expr(env, arg)?, fn_type.params[i], expr.loc);
+                            }
+                        } else {
+                            // cant check arg types
+                            for arg in args {
+                                let arg_type = self.typecheck_expr(env, arg)?;
+                                if arg_type == "f64" {
                                     return error!(
                                         &expr.loc,
-                                        format!("expected {} arguments, got {}", params.len(), args.len())
+                                        "f64 arguments not supported in variadic calls; cast to opaque to preserve bit pattern"
                                     );
-                                }
-                                for (i, arg) in args.iter().enumerate() {
-                                    expect_type!(self.typecheck_expr(env, arg)?, params[i], expr.loc);
-                                }
-                            }
-                            FnParams::Variadic => {
-                                // cant check arg types
-                                for arg in args {
-                                    let arg_type = self.typecheck_expr(env, arg)?;
-                                    if arg_type == "f64" {
-                                        return error!(
-                                            &expr.loc,
-                                            "f64 arguments not supported in variadic calls; cast to opaque to preserve bit pattern"
-                                        );
-                                    }
                                 }
                             }
                         }
@@ -541,15 +527,10 @@ impl<'a> TypeChecker<'a> {
                         Ok("ptr".into())
                     } else if let Some(f) = self.symbol_table.functions.get(&name.lexeme) {
                         env.used_functions.insert(name.lexeme.clone());
-                        let params_str = match &f.params {
-                            FnParams::Normal(params) => {
-                                if !params.is_empty() {
-                                    format!(", {}", params.join(", "))
-                                } else {
-                                    String::new()
-                                }
-                            }
-                            FnParams::Variadic => ", ..".into(),
+                        let params_str = if !f.params.is_empty() {
+                            format!(", {}", f.params.join(", "))
+                        } else {
+                            String::new()
                         };
                         Ok(format!("funcptr<{}{}>", f.return_type, params_str))
                     } else {
@@ -642,34 +623,32 @@ impl<'a> TypeChecker<'a> {
                     );
                 };
 
-                match &func_type.params {
-                    FnParams::Normal(params) => {
-                        if params.is_empty()
-                            || !(params[0] == receiver_type
-                                || !params[0].contains("<") && monomorphizer::method_owner(&receiver_type) == params[0])
-                        {
-                            return error!(
-                                method.loc,
-                                format!("first parameter of the method must be of type {}", receiver_type)
-                            );
-                        }
-                        if params.len() != args.len() + 1 {
-                            return error!(
-                                method.loc,
-                                format!("expected {} arguments, got {}", params.len() - 1, args.len())
-                            );
-                        }
-                        for (i, arg) in args.iter().enumerate() {
-                            expect_type!(self.typecheck_expr(env, arg)?, params[i + 1].as_str(), method.loc);
-                        }
-                        Ok(func_type.return_type.clone())
+                if !self.symbol_table.has_attribute(&func_name, "variadic") {
+                    let params = &func_type.params;
+                    if params.is_empty()
+                        || !(params[0] == receiver_type
+                            || !params[0].contains("<") && monomorphizer::method_owner(&receiver_type) == params[0])
+                    {
+                        return error!(
+                            method.loc,
+                            format!("first parameter of the method must be of type {}", receiver_type)
+                        );
                     }
-                    FnParams::Variadic => {
-                        for arg in args {
-                            self.typecheck_expr(env, arg)?;
-                        }
-                        Ok(func_type.return_type.clone())
+                    if params.len() != args.len() + 1 {
+                        return error!(
+                            method.loc,
+                            format!("expected {} arguments, got {}", params.len() - 1, args.len())
+                        );
                     }
+                    for (i, arg) in args.iter().enumerate() {
+                        expect_type!(self.typecheck_expr(env, arg)?, params[i + 1].as_str(), method.loc);
+                    }
+                    Ok(func_type.return_type.clone())
+                } else {
+                    for arg in args {
+                        self.typecheck_expr(env, arg)?;
+                    }
+                    Ok(func_type.return_type.clone())
                 }
             }
             ExprKind::Try { expr } => {

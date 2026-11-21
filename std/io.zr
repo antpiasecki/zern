@@ -19,7 +19,7 @@ func io.panic_with[msg: ^str, e: err] : void
 func io._oob_panic[len: i64, n: i64] : void
     io.panic("index out of range (%d) with length %d"->format(n, len))
 
-func io.printf[..] : void
+func io.printf[] : void @variadic
     format := asm.var_arg(0) as ^str
     arg_counter := 1
     i := 0

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::{
-    parser::{Params, Stmt},
+    parser::Stmt,
     tokenizer::{Token, ZernError, error},
 };
 
@@ -11,15 +11,9 @@ pub struct StructField {
 }
 
 #[derive(Clone)]
-pub enum FnParams {
-    Normal(Vec<String>),
-    Variadic,
-}
-
-#[derive(Clone)]
 pub struct FnType {
     pub return_type: String,
-    pub params: FnParams,
+    pub params: Vec<String>,
     pub attributes: Vec<String>,
 }
 
@@ -83,24 +77,14 @@ impl SymbolTable {
                 if type_vars.is_empty() {
                     let return_type = return_types_tokens_to_type_str(return_types);
                     let attributes = attributes.iter().map(|t| t.lexeme.clone()).collect::<Vec<_>>();
-                    match params {
-                        Params::Normal(params) => self.functions.insert(
-                            name.lexeme.clone(),
-                            FnType {
-                                return_type,
-                                params: FnParams::Normal(params.iter().map(|x| x.var_type.lexeme.clone()).collect()),
-                                attributes,
-                            },
-                        ),
-                        Params::Variadic => self.functions.insert(
-                            name.lexeme.clone(),
-                            FnType {
-                                return_type,
-                                params: FnParams::Variadic,
-                                attributes,
-                            },
-                        ),
-                    };
+                    self.functions.insert(
+                        name.lexeme.clone(),
+                        FnType {
+                            return_type,
+                            params: params.iter().map(|x| x.var_type.lexeme.clone()).collect(),
+                            attributes,
+                        },
+                    );
                 } else {
                     self.generic_functions.insert(
                         name.lexeme.clone(),

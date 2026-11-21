@@ -126,7 +126,7 @@ func str.starts_with[haystack: ^str, needle: ^str] : bool
         i = i + 1
     return true
 
-func str.format[..] : ^str
+func str.format[] : ^str @variadic
     format := asm.var_arg(0) as ^str
     i := 0
     arg_counter := 1

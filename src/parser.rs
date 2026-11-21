@@ -38,12 +38,6 @@ pub struct Param {
 }
 
 #[derive(Debug, Clone, SerJson)]
-pub enum Params {
-    Normal(Vec<Param>),
-    Variadic,
-}
-
-#[derive(Debug, Clone, SerJson)]
 pub enum Stmt {
     Expression(Expr),
     Declare {
@@ -86,7 +80,7 @@ pub enum Stmt {
     },
     Function {
         name: Token,
-        params: Params,
+        params: Vec<Param>,
         return_types: Vec<Token>,
         type_vars: Vec<Token>,
         body: Box<Stmt>,
@@ -254,22 +248,17 @@ impl Parser {
 
         self.consume(TokenType::LeftBracket, "expected '[' after function name")?;
 
-        let mut is_variadic = false;
         let mut params = Vec::with_capacity(8);
         if !self.check(&TokenType::RightBracket) {
-            if self.match_token(&[TokenType::DoubleDot]) {
-                is_variadic = true;
-            } else {
-                loop {
-                    let var_name = self.consume(TokenType::Identifier, "expected parameter name")?;
-                    self.consume(TokenType::Colon, "expected ':' after parameter name")?;
+            loop {
+                let var_name = self.consume(TokenType::Identifier, "expected parameter name")?;
+                self.consume(TokenType::Colon, "expected ':' after parameter name")?;
 
-                    let var_type = self.parse_type_name()?;
+                let var_type = self.parse_type_name()?;
 
-                    params.push(Param { var_type, var_name });
-                    if !self.match_token(&[TokenType::Comma]) {
-                        break;
-                    }
+                params.push(Param { var_type, var_name });
+                if !self.match_token(&[TokenType::Comma]) {
+                    break;
                 }
             }
         }
@@ -290,12 +279,6 @@ impl Parser {
             self.consume(TokenType::At, "expected '@'")?;
             attributes.push(self.consume(TokenType::Identifier, "expected attribute")?);
         }
-
-        let params = if is_variadic {
-            Params::Variadic
-        } else {
-            Params::Normal(params)
-        };
 
         let body = Box::new(if self.check(&TokenType::Indent) {
             self.is_inside_function = true;

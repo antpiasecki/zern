@@ -85,7 +85,7 @@ func os.uuid4[] : ^str
     os.urandom_buf(b, 16)
     b[6] = (b[6] & 0x0f) | 0x40
     b[8] = (b[8] & 0x3f) | 0x80
-    return "%x-%x-%x-%x-%x%x"->format(mem.read32be(b@[0]), mem.read16be(b@[4]), mem.read16be(b@[6]), mem.read16be(b@[8]), mem.read16be(b@[10]), mem.read32be(b@[12]))
+    return "%x%x%x%x-%x%x-%x%x-%x%x-%x%x%x%x%x%x"->format(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])
 
 func os.run_shell_command[command: ^str] : i64
     status, _ := os._run_shell_command(command, false)

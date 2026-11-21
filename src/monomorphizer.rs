@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    parser::{Expr, ExprKind, NEXT_EXPR_ID, NewTarget, Param, Params, Stmt},
+    parser::{Expr, ExprKind, NEXT_EXPR_ID, NewTarget, Param, Stmt},
     symbol_table::SymbolTable,
     tokenizer::{Token, ZernError, error},
     typechecker::strip_caret,
@@ -296,18 +296,14 @@ impl<'a> Monomorphizer<'a> {
         result
     }
 
-    fn substitute_params(&mut self, params: &Params, bindings: &HashMap<String, Token>) -> Params {
-        match params {
-            Params::Normal(ps) => Params::Normal(
-                ps.iter()
-                    .map(|p| Param {
-                        var_type: self.substitute_type_token(&p.var_type, bindings),
-                        var_name: p.var_name.clone(),
-                    })
-                    .collect(),
-            ),
-            Params::Variadic => Params::Variadic,
-        }
+    fn substitute_params(&mut self, params: &[Param], bindings: &HashMap<String, Token>) -> Vec<Param> {
+        params
+            .iter()
+            .map(|p| Param {
+                var_type: self.substitute_type_token(&p.var_type, bindings),
+                var_name: p.var_name.clone(),
+            })
+            .collect()
     }
 
     fn substitute_expr(&mut self, e: &Expr, bindings: &HashMap<String, Token>) -> Expr {
@@ -577,12 +573,7 @@ pub fn method_owner(receiver_type: &str) -> &str {
 }
 
 pub fn infer_method_type_args(receiver_type: &str, method: &Stmt) -> Vec<Token> {
-    let Stmt::Function {
-        type_vars,
-        params: Params::Normal(params),
-        ..
-    } = method
-    else {
+    let Stmt::Function { type_vars, params, .. } = method else {
         return vec![];
     };
 

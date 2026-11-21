@@ -2,7 +2,7 @@ use std::{collections::HashMap, fmt::Write};
 
 use crate::{
     Args, CompileMode, monomorphizer,
-    parser::{Expr, ExprKind, NewTarget, Params, Stmt},
+    parser::{Expr, ExprKind, NewTarget, Stmt},
     symbol_table::{SymbolTable, return_types_tokens_to_type_str},
     tokenizer::{Token, TokenType, ZernError, error},
     typechecker::strip_caret,
@@ -361,69 +361,66 @@ _start:
                 let prologue_offset = self.output.len();
                 emit!(&mut self.output, "    sub rsp, {:<10}", 0);
 
-                match params {
-                    Params::Normal(params) => {
-                        let max_int_reg = if self.args.mode == CompileMode::MinGW { 4 } else { 6 };
-                        let max_fp_reg = if self.args.mode == CompileMode::MinGW { 4 } else { 8 };
-                        let stack_base = if self.args.mode == CompileMode::MinGW { 48 } else { 16 };
-                        let mut int_reg = 0;
-                        let mut fp_reg = 0;
-                        let mut stack_count = 0;
-                        for param in params {
-                            let offset = env.define_var(param.var_name.lexeme.clone());
-                            if param.var_type.lexeme == "f64" || param.var_type.lexeme == "f32" {
-                                if fp_reg < max_fp_reg {
-                                    emit!(&mut self.output, "    movq QWORD PTR [rbp-{}], xmm{}", offset, fp_reg);
-                                } else {
-                                    emit!(
-                                        &mut self.output,
-                                        "    mov rax, QWORD PTR [rbp+{}]",
-                                        stack_base + 8 * stack_count
-                                    );
-                                    emit!(&mut self.output, "    mov QWORD PTR [rbp-{}], rax", offset);
-                                    stack_count += 1;
-                                }
-                                fp_reg += 1;
+                if !self.symbol_table.has_attribute(name, "variadic") {
+                    let max_int_reg = if self.args.mode == CompileMode::MinGW { 4 } else { 6 };
+                    let max_fp_reg = if self.args.mode == CompileMode::MinGW { 4 } else { 8 };
+                    let stack_base = if self.args.mode == CompileMode::MinGW { 48 } else { 16 };
+                    let mut int_reg = 0;
+                    let mut fp_reg = 0;
+                    let mut stack_count = 0;
+                    for param in params {
+                        let offset = env.define_var(param.var_name.lexeme.clone());
+                        if param.var_type.lexeme == "f64" || param.var_type.lexeme == "f32" {
+                            if fp_reg < max_fp_reg {
+                                emit!(&mut self.output, "    movq QWORD PTR [rbp-{}], xmm{}", offset, fp_reg);
                             } else {
-                                if int_reg < max_int_reg {
-                                    let registers = self.registers();
-                                    emit!(
-                                        &mut self.output,
-                                        "    mov QWORD PTR [rbp-{}], {}",
-                                        offset,
-                                        registers[int_reg]
-                                    );
-                                } else {
-                                    emit!(
-                                        &mut self.output,
-                                        "    mov rax, QWORD PTR [rbp+{}]",
-                                        stack_base + 8 * stack_count
-                                    );
-                                    emit!(&mut self.output, "    mov QWORD PTR [rbp-{}], rax", offset);
-                                    stack_count += 1;
-                                }
-                                int_reg += 1;
+                                emit!(
+                                    &mut self.output,
+                                    "    mov rax, QWORD PTR [rbp+{}]",
+                                    stack_base + 8 * stack_count
+                                );
+                                emit!(&mut self.output, "    mov QWORD PTR [rbp-{}], rax", offset);
+                                stack_count += 1;
                             }
+                            fp_reg += 1;
+                        } else {
+                            if int_reg < max_int_reg {
+                                let registers = self.registers();
+                                emit!(
+                                    &mut self.output,
+                                    "    mov QWORD PTR [rbp-{}], {}",
+                                    offset,
+                                    registers[int_reg]
+                                );
+                            } else {
+                                emit!(
+                                    &mut self.output,
+                                    "    mov rax, QWORD PTR [rbp+{}]",
+                                    stack_base + 8 * stack_count
+                                );
+                                emit!(&mut self.output, "    mov QWORD PTR [rbp-{}], rax", offset);
+                                stack_count += 1;
+                            }
+                            int_reg += 1;
                         }
                     }
-                    Params::Variadic => {
-                        if self.args.mode == CompileMode::MinGW {
-                            emit!(&mut self.output, "    sub rsp, 32");
-                            emit!(&mut self.output, "    mov [rbp - 16], rcx");
-                            emit!(&mut self.output, "    mov [rbp - 24], rdx");
-                            emit!(&mut self.output, "    mov [rbp - 32], r8");
-                            emit!(&mut self.output, "    mov [rbp - 40], r9");
-                            env.next_offset += 32;
-                        } else {
-                            emit!(&mut self.output, "    sub rsp, 48");
-                            emit!(&mut self.output, "    mov [rbp - 16], rdi");
-                            emit!(&mut self.output, "    mov [rbp - 24], rsi");
-                            emit!(&mut self.output, "    mov [rbp - 32], rdx");
-                            emit!(&mut self.output, "    mov [rbp - 40], rcx");
-                            emit!(&mut self.output, "    mov [rbp - 48], r8");
-                            emit!(&mut self.output, "    mov [rbp - 56], r9");
-                            env.next_offset += 48;
-                        }
+                } else {
+                    if self.args.mode == CompileMode::MinGW {
+                        emit!(&mut self.output, "    sub rsp, 32");
+                        emit!(&mut self.output, "    mov [rbp - 16], rcx");
+                        emit!(&mut self.output, "    mov [rbp - 24], rdx");
+                        emit!(&mut self.output, "    mov [rbp - 32], r8");
+                        emit!(&mut self.output, "    mov [rbp - 40], r9");
+                        env.next_offset += 32;
+                    } else {
+                        emit!(&mut self.output, "    sub rsp, 48");
+                        emit!(&mut self.output, "    mov [rbp - 16], rdi");
+                        emit!(&mut self.output, "    mov [rbp - 24], rsi");
+                        emit!(&mut self.output, "    mov [rbp - 32], rdx");
+                        emit!(&mut self.output, "    mov [rbp - 40], rcx");
+                        emit!(&mut self.output, "    mov [rbp - 48], r8");
+                        emit!(&mut self.output, "    mov [rbp - 56], r9");
+                        env.next_offset += 48;
                     }
                 }
 
