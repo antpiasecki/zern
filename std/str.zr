@@ -27,9 +27,11 @@ struct str
 
 func str.alloc[len: i64] : ^str
     s := new* str
-    if len > 0
-        s->data = mem.alloc(len)
-        s->len = len
+    alloc_len := len
+    if alloc_len == 0
+        alloc_len = 1
+    s->data = mem.alloc(alloc_len)
+    s->len = len
     return s
 
 func str.alloc_zeroed[len: i64] : ^str

@@ -523,7 +523,10 @@ impl<'a> Tokenizer<'a> {
     fn add_token(&mut self, token_type: TokenType) -> Result<(), ZernError> {
         let mut lexeme: String = self.source[self.start..self.current].iter().collect();
 
-        if token_type == TokenType::CharLiteral || token_type == TokenType::StringLiteral {
+        if token_type == TokenType::CharLiteral
+            || token_type == TokenType::StringLiteral
+            || token_type == TokenType::CStringLiteral
+        {
             lexeme = self.unescape(&lexeme)?;
         }
 

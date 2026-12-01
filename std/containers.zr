@@ -108,6 +108,41 @@ func Array.filter<T>[f: funcptr<bool, T>, xs: ^Array<T>] : ^Array<T>
             out->push(xs->nth(i))
     return out
 
+func Array.reverse<T>[xs: ^Array<i64>] : void
+    left := 0
+    right := xs->len - 1
+
+    while left < right
+        tmp := xs->nth(left)
+        xs->set(left, xs->nth(right))
+        xs->set(right, tmp)
+        left += 1
+        right -= 1
+
+func Array.sort<T>[xs: ^Array<i64>] : void
+    return xs->_sort(0, xs->len - 1)
+
+func Array._sort<T>[xs: ^Array<i64>, lo: i64, hi: i64] : void
+    if lo < hi
+        p := xs->_sort_partition(lo, hi)
+        xs->_sort(lo, p - 1)
+        xs->_sort(p + 1, hi)
+
+func Array._sort_partition<T>[xs: ^Array<i64>, lo: i64, hi: i64] : i64
+    pivot := xs->nth(hi)
+    i := lo
+    for j in (lo)..hi
+        if xs->nth(j) < pivot
+            tmp := xs->nth(i)
+            xs->set(i, xs->nth(j))
+            xs->set(j, tmp)
+            i += 1
+    
+    tmp := xs->nth(i)
+    xs->set(i, xs->nth(hi))
+    xs->set(hi, tmp)
+    return i
+
 struct Pair<A, B>
     a: A
     b: B
@@ -212,6 +247,15 @@ func HashMap.keys<T>[hm: ^HashMap<T>] : ^Array<^str>
         current := hm->table->nth(i)
         while current as ptr
             out->push(current->key)
+            current = current->next
+    return out
+
+func HashMap.values<T>[hm: ^HashMap<T>] : ^Array<T>
+    out := [] as ^Array<T>
+    for i in 0..HashMap._TABLE_SIZE
+        current := hm->table->nth(i)
+        while current as ptr
+            out->push(current->value as T)
             current = current->next
     return out
 
