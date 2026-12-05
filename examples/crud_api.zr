@@ -29,8 +29,8 @@ func handler[r: ^http.Req, w: ^http.Resp] : void
                 w->string(400, "failed to parse body")
                 return
             defer v->free()
-            content, err := v->object()->get("content")
-            if err
+            content, ok := v->object()->get("content")
+            if !ok
                 w->string(400, "missing content field")
                 return
 
@@ -43,8 +43,8 @@ func handler[r: ^http.Req, w: ^http.Resp] : void
     else
         id := r->path->substr_n(1, r->path->len-1)
         defer id->free()
-        todo, err := todos->get(id)
-        if !err
+        todo, ok := todos->get(id)
+        if ok
             if r->method->equal("GET")
                 w->string(200, todo)
             else if r->method->equal("POST")
@@ -53,12 +53,12 @@ func handler[r: ^http.Req, w: ^http.Resp] : void
                     w->string(400, "failed to parse body")
                     return
                 defer v->free()
-                content, err := v->object()->get("content")
-                if err
+                content, ok := v->object()->get("content")
+                if !ok
                     w->string(400, "missing content field")
                     return
                 todo->free()
-                todos->insert_with_overwrite(id, content->str()->make_copy())
+                todos->insert(id, content->str()->make_copy())
                 w->string(200, "OK")
             else if r->method->equal("DELETE")
                 todo->free()

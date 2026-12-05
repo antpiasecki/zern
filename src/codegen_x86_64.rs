@@ -738,7 +738,7 @@ _start:
                         self.str_rodata.push_str(value);
 
                         emit!(&mut self.rodata, "    .align 8");
-                        emit!(&mut self.rodata, "    {}:", header_label);
+                        emit!(&mut self.rodata, "{}:", header_label);
                         emit!(&mut self.rodata, "    .quad .str_data + {}", offset);
                         emit!(&mut self.rodata, "    .quad {}", value.len());
                         header_label

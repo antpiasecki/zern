@@ -46,8 +46,8 @@ func TestRunner.run_test[tr: ^TestRunner, x: ^str] : void
     io.printf("Building %s...\n", x)
 
     build_cmd := "./target/release/zern "->concat(x)
-    custom_build_flags, err := tr->custom_build_flags->get(name)
-    if !err
+    custom_build_flags, ok := tr->custom_build_flags->get(name)
+    if ok
         build_cmd = build_cmd->concat(" ")->concat(custom_build_flags)
 
     build_start_time := os.monotonic_time_ns()
@@ -67,8 +67,8 @@ func TestRunner.run_test[tr: ^TestRunner, x: ^str] : void
     io.printf("Running %s...\n", x)
 
     run_cmd := "./out"
-    custom_run_args, err := tr->custom_run_args->get(name)
-    if !err
+    custom_run_args, ok := tr->custom_run_args->get(name)
+    if ok
         run_cmd = run_cmd->concat(" ")->concat(custom_run_args)
 
     run_start_time := os.monotonic_time_ns()

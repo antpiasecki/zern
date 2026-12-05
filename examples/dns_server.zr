@@ -78,8 +78,8 @@ func handle_req[s: ^net.UDPSocket, records: ^HashMap<^str>, req: ^str, sa: ptr] 
     
     nxdomain := false
     rdata := ""
-    record, err := records->get(name_lower)
-    if question_class == DNS_CLASS_IN && !err
+    record, ok := records->get(name_lower)
+    if question_class == DNS_CLASS_IN && ok
         if question_type == DNS_TYPE_A && record->len == 4
             rdata = record
         else if question_type == DNS_TYPE_AAAA && record->len == 16

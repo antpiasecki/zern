@@ -7,8 +7,8 @@ func main[] : i64
 
     io.println(v->dump())
 
-    names, err := v->object()->get("names")
-    if err io.panic("names not found")
+    names, ok := v->object()->get("names")
+    if !ok io.panic("names not found")
     names_arr := names->array()
     for i in 0..names_arr->len
         io.println(names_arr->nth(i)->str())
